@@ -36,26 +36,6 @@ int main(void)
     assert(scheduler.actions[slot].timer.state == GAMEPULSE_TIMER_RUNNING);
     assert(scheduler.actions[slot].priority == 2);
 
-    gamepulse_rule_t regeneration = {
-        .type = GAMEPULSE_RULE_REGENERATION,
-        .current_value = 20,
-        .target_value = 100,
-        .units_per_interval = 2,
-        .interval_ms = 60000,
-    };
-    command = (gamepulse_command_t) {
-        .operation = GAMEPULSE_COMMAND_UPDATE,
-        .timer_id = id,
-        .rule = &regeneration,
-    };
-    result = gamepulse_command_apply(&scheduler, &command, 2500);
-    assert(result.status == GAMEPULSE_COMMAND_OK);
-    assert(scheduler.actions[slot].rule.type == GAMEPULSE_RULE_REGENERATION);
-    assert(scheduler.actions[slot].timer.duration_ms == 2400000);
-    assert(gamepulse_command_list(&scheduler, snapshots,
-                                  GAMEPULSE_MAX_ACTIONS, 2500) == 1);
-    assert(snapshots[0].rule.current_value == 20);
-
     command = (gamepulse_command_t) {
         .operation = GAMEPULSE_COMMAND_PAUSE, .timer_id = id
     };
@@ -102,5 +82,30 @@ int main(void)
     assert(result.status == GAMEPULSE_COMMAND_NOT_FOUND);
     assert(gamepulse_command_apply(NULL, &command, 0).status ==
            GAMEPULSE_COMMAND_INVALID);
+
+    gamepulse_scheduler_init(&scheduler);
+    gamepulse_rule_t regeneration = {
+        .type = GAMEPULSE_RULE_REGENERATION,
+        .current_value = 20,
+        .target_value = 100,
+        .units_per_interval = 2,
+        .interval_ms = 60000,
+    };
+    command = (gamepulse_command_t) {
+        .operation = GAMEPULSE_COMMAND_ADD,
+        .game_id = "torn",
+        .label = "Energy full",
+        .rule = &regeneration,
+    };
+    result = gamepulse_command_apply(&scheduler, &command, 5000);
+    assert(result.status == GAMEPULSE_COMMAND_OK);
+    slot = gamepulse_scheduler_find_id(&scheduler, result.timer_id);
+    assert(slot >= 0);
+    assert(scheduler.actions[slot].timer.duration_ms == 2400000);
+    assert(scheduler.actions[slot].rule.type == GAMEPULSE_RULE_REGENERATION);
+    assert(gamepulse_command_list(&scheduler, snapshots,
+                                  GAMEPULSE_MAX_ACTIONS, 5000) == 1);
+    assert(snapshots[0].rule.current_value == 20);
+    assert(snapshots[0].remaining_ms == 2400000);
     return 0;
 }
