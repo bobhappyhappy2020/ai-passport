@@ -46,6 +46,15 @@ The AI must:
 - Do not claim voice control is complete until an actual end-to-end voice request is tested on the device.
 - The current BSP exposes microphone PCM read/write, but that alone is not speech recognition or an AI assistant. The selected STT/LLM/TTS or MCP runtime must be integrated and validated separately.
 
+## User-configurable timer rules
+
+Every timer can use its own rule; users are not forced to accept game-wide hard-coded cooldowns. A rule can be:
+
+- **Fixed countdown:** user sets a duration such as 30 minutes, 2 hours, or a custom value.
+- **Regeneration:** user sets current amount, target amount, units restored per interval, and the interval length. GamePulse calculates the time needed to reach the target, rounding up to the next whole interval.
+
+Rules can be edited independently for each timer/action. A reusable preset may be copied to another action, but changing one timer's rule must not silently change other timers. AI can create or update a timer using the saved rule; if the user says a resource was spent, the assistant must ask for the new current amount unless a trusted API or previously confirmed value is available. Rules and timer state must be persisted together using a versioned schema.
+
 ## Timer behavior and storage
 
 - Support at least 64 concurrent timers in the initial implementation; keep the capacity configurable.
