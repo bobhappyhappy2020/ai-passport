@@ -12,6 +12,30 @@ static uint8_t count_timers(const gamepulse_scheduler_t *scheduler)
     return count;
 }
 
+size_t gamepulse_command_list(const gamepulse_scheduler_t *scheduler,
+                              gamepulse_timer_snapshot_t *snapshots,
+                              size_t capacity, uint64_t now_ms)
+{
+    if (!scheduler) return 0;
+    size_t total = 0;
+    for (int i = 0; i < GAMEPULSE_MAX_ACTIONS; ++i) {
+        const gamepulse_action_t *action = &scheduler->actions[i];
+        if (!action->used) continue;
+        if (snapshots && total < capacity) {
+            gamepulse_timer_snapshot_t *snapshot = &snapshots[total];
+            snapshot->timer_id = action->id;
+            memcpy(snapshot->game_id, action->game_id, sizeof(snapshot->game_id));
+            memcpy(snapshot->label, action->label, sizeof(snapshot->label));
+            snapshot->priority = action->priority;
+            snapshot->state = action->timer.state;
+            snapshot->remaining_ms =
+                gamepulse_timer_remaining_ms(&action->timer, now_ms);
+        }
+        ++total;
+    }
+    return total;
+}
+
 static bool copy_optional(char *destination, size_t capacity,
                           const char *source)
 {
