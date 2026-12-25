@@ -94,6 +94,10 @@ run_static_checks() {
         "${test_dir}/test_demo_navigation"
     fi
     # key_guard.h is reusable; test its behaviour whenever a branch keeps it.
+    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
+        tests/test_gamepulse_timer.c main/gamepulse_timer.c \
+        -o "${test_dir}/test_gamepulse_timer"
+    "${test_dir}/test_gamepulse_timer"
     if [[ -f main/key_guard.h ]]; then
         "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
             tests/test_key_guard.c -o "${test_dir}/test_key_guard"
