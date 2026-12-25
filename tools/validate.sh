@@ -112,6 +112,10 @@ run_static_checks() {
         main/gamepulse_scheduler.c main/gamepulse_timer.c main/gamepulse_rule.c \
         -o "${test_dir}/test_gamepulse_command"
     "${test_dir}/test_gamepulse_command"
+    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
+        tests/test_gamepulse_tracker.c main/gamepulse_tracker.c \
+        -o "${test_dir}/test_gamepulse_tracker"
+    "${test_dir}/test_gamepulse_tracker"
     if [[ -f main/key_guard.h ]]; then
         "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
             tests/test_key_guard.c -o "${test_dir}/test_key_guard"
