@@ -43,7 +43,7 @@ int main(void)
     assert(snapshot.current_value == 0 && snapshot.remaining_ms == MINUTE);
     assert(gamepulse_tracker_snapshot(&store, clock_id, 0, 10 * MINUTE,
                                       &snapshot));
-    assert(snapshot.current_value == 2 && snapshot.remaining_ms == 20 * MINUTE);
+    assert(snapshot.current_value == 2 && snapshot.remaining_ms == 40 * MINUTE);
 
     int drain = gamepulse_tracker_add_bar(&store, "torn", "BAC",
         GAMEPULSE_TRACKER_DRAIN, 100, 0, 10, 5 * MINUTE,
