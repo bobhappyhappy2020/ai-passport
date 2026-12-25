@@ -1,34 +1,34 @@
 # GamePulse
 
-GamePulse 是面向 FoloToy AI Passport 穿戴设备的离线优先多游戏计时器。首页旨在跨游戏显示下一项行动、剩余时间倒计时和快捷计时操作。
+GamePulse 是面向 FoloToy AI Passport 穿戴设备的语音优先多游戏计时助手。目标是让你直接告诉 AI 助手游戏里发生了什么，由 AI 更新计时器；屏幕则负责显示所有游戏中的下一项行动。
 
 ## 目标硬件
 
 - ESP32-C3、8 MB Flash、无 PSRAM
 - 240 × 320 竖屏
 - Standard 与 Motion 两个版本
-- UP、DOWN、OK 三按键操作
+- UP、DOWN、OK 三按键备用操作
 - 不依赖体感传感器
 
-## 首批游戏配置
+## 游戏与计时器
 
-- Torn
-- HoboWars
-- Masked City
-- Zed City
-- Cartel Empire
+首批示例包括 Torn、HoboWars、Masked City、Zed City 和 Cartel Empire。计时引擎接受自定义游戏 ID，因此以后增加游戏不需要修改核心计时逻辑。
 
-没有可用 API 的游戏使用手动计时。Torn API 集成是可选功能，基础使用不依赖它。
+当前调度器支持 64 个并行计时器，并为每个计时器分配稳定 ID。Torn API 同步是可选功能；只有在规则和 API 确实支持且完成配置后，才会加入相应同步。
+
+## 语音集成状态
+
+目前已实现可移植命令层，可新增、更新、暂停、继续、完成、删除和列出计时器。实际语音助手/MCP 传输层尚未集成。预期语音工作流和当前 SDK 兼容性限制请参阅 [AI 集成方案](docs/gamepulse/AI-INTEGRATION.zh_CN.md)。
 
 ## 开发状态
 
-此分支仍在开发中。目前已实现可移植计时状态机和多游戏调度器，并加入主机测试。全新穿戴设备 UI、NVS 持久化和真机验证仍待完成。
+此分支仍在开发中。可移植计时引擎、64 槽位调度器、命令适配层和针对性主机测试已经实现。全新穿戴设备 UI、NVS 持久化、语音传输和真机验证仍待完成。
 
 详细行为和验收标准请参阅[产品需求](docs/gamepulse/PRD.zh_CN.md)。
 
 ## 开发
 
-仓库要求 ESP-IDF 5.5.3。使用以下命令运行主机/静态检查：
+当前分支使用 ESP-IDF 5.5.3。使用以下命令运行主机/静态检查：
 
 ```bash
 ./tools/validate.sh --static
