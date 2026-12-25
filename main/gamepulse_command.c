@@ -72,7 +72,7 @@ gamepulse_command_result_t gamepulse_command_apply(
         }
         const int slot = command->rule
             ? gamepulse_scheduler_add_rule(scheduler, command->game_id,
-                  command->label, rule, command->priority, now_ms)
+                  command->label, command->rule, command->priority, now_ms)
             : gamepulse_scheduler_add(scheduler, command->game_id,
                   command->label, command->duration_ms, command->priority);
         if (!command->rule && slot >= 0 &&
