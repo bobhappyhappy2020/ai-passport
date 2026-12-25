@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include "gamepulse_tracker.h"
 
@@ -114,5 +115,22 @@ int main(void)
     assert(gamepulse_tracker_top(NULL, top, 6, 0, 0) == 0);
     assert(gamepulse_tracker_remove(&store, id));
     assert(!gamepulse_tracker_remove(&store, id));
+
+    /* The device home view can select six urgent entries from 64 trackers. */
+    gamepulse_tracker_store_init(&store);
+    for (int i = 0; i < GAMEPULSE_TRACKER_CAPACITY; ++i) {
+        char label[GAMEPULSE_TRACKER_LABEL_MAX];
+        (void)snprintf(label, sizeof(label), "Tracker %02d", i);
+        assert(gamepulse_tracker_add_countdown(&store, "custom-game", label,
+            GAMEPULSE_TRACKER_MANUAL_COUNTDOWN, MINUTE, true, true,
+            (uint8_t)(i % 4), (uint64_t)i * 1000) == i);
+    }
+    assert(gamepulse_tracker_add_countdown(&store, "custom-game", "Overflow",
+        GAMEPULSE_TRACKER_FIXED_COOLDOWN, MINUTE, true, true, 0, 0) == -1);
+    total = gamepulse_tracker_top(&store, top, 6, 0, 0);
+    assert(total == GAMEPULSE_TRACKER_CAPACITY);
+    for (size_t i = 1; i < 6; ++i) {
+        assert(top[i - 1].remaining_ms <= top[i].remaining_ms);
+    }
     return 0;
 }
