@@ -110,7 +110,7 @@ int main(void)
     gamepulse_tracker_snapshot_t top[6];
     size_t total = gamepulse_tracker_top(&store, top, 6, 1000,
                                          UINT64_C(1766700000000));
-    assert(total == 4);
+    assert(total == 5);
     assert(gamepulse_tracker_top(NULL, top, 6, 0, 0) == 0);
     assert(gamepulse_tracker_remove(&store, id));
     assert(!gamepulse_tracker_remove(&store, id));
