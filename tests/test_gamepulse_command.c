@@ -64,8 +64,10 @@ int main(void)
         .operation = GAMEPULSE_COMMAND_DELETE, .timer_id = id
     };
     result = gamepulse_command_apply(&scheduler, &command, 124000);
-    assert(result.status == GAMEPULSE_COMMAND_NOT_FOUND);
+    assert(result.status == GAMEPULSE_COMMAND_OK);
     assert(result.timer_count == 0);
+    result = gamepulse_command_apply(&scheduler, &command, 124000);
+    assert(result.status == GAMEPULSE_COMMAND_NOT_FOUND);
 
     command = (gamepulse_command_t) {
         .operation = GAMEPULSE_COMMAND_PAUSE, .timer_id = 999
