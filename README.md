@@ -14,7 +14,7 @@ GamePulse is a voice-first, multi-game timer assistant for the FoloToy AI Passpo
 
 Initial examples: Torn, HoboWars, Masked City, Zed City, and Cartel Empire. The timer engine accepts custom game IDs so more games can be added without changing its core.
 
-The scheduler currently supports 64 concurrent timers with stable timer IDs. Torn API integration is optional; game-specific rules and API synchronization will be added only where supported and configured.
+The scheduler currently supports 64 concurrent timers with stable timer IDs. Each timer can have its own fixed countdown or configurable regeneration rule (current value, target value, amount restored per interval, and interval length). New game IDs can be added without changing the timer engine.
 
 ## Voice integration status
 
