@@ -77,8 +77,28 @@ int main(void)
     assert(result.status == GAMEPULSE_TRACKER_CMD_OK);
     assert(result.tracker_count == 1);
 
+    /* Daily reset acknowledgement is exposed through the command adapter. */
+    command = (gamepulse_tracker_command_t) {
+        .operation = GAMEPULSE_TRACKER_CMD_ADD_DAILY_RESET,
+        .game_id = "masked-city",
+        .label = "Daily Raid",
+        .daily_minute = 60,
+        .utc_offset_minutes = 480,
+        .alarm_enabled = true,
+    };
+    const uint64_t before_reset = UINT64_C(1766680200000);
+    result = gamepulse_tracker_command_apply(&store, &command, 0, before_reset);
+    assert(result.status == GAMEPULSE_TRACKER_CMD_OK);
+    const uint32_t daily_id = result.tracker_id;
+    command = (gamepulse_tracker_command_t) {
+        .operation = GAMEPULSE_TRACKER_CMD_ACKNOWLEDGE,
+        .tracker_id = daily_id,
+    };
+    result = gamepulse_tracker_command_apply(&store, &command, 0,
+                                              before_reset + 31 * MINUTE);
+    assert(result.status == GAMEPULSE_TRACKER_CMD_OK);
     command.tracker_id = 9999;
-    result = gamepulse_tracker_command_apply(&store, &command, 100, 6 * MINUTE);
+    result = gamepulse_tracker_command_apply(&store, &command, 0, before_reset);
     assert(result.status == GAMEPULSE_TRACKER_CMD_NOT_FOUND);
     return 0;
 }
