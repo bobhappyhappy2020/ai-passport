@@ -18,6 +18,7 @@ ESP32-C3 不运行大语言模型。语音识别和自然语言理解由连接�
 | `gamepulse.update_tracker` | `tracker_id`、需要修改的字段 | 只更新提供的字段，并进行原子校验。 |
 | `gamepulse.resource_event` | `tracker_id`、`delta` 或已确认的 `current_value` | 根据已保存规则应用资源变化；状态未知或目标有歧义时拒绝。 |
 | `gamepulse.start_cooldown` | `tracker_id` | 启动/重新启动已配置的固定冷却。 |
+| `gamepulse.acknowledge_daily_reset` | `tracker_id` | 确认今天已触发的事件，并安排下一次每日触发。 |
 | `gamepulse.set_alarm` | `tracker_id`、`enabled` | 只修改该项目的提醒设置。 |
 | `gamepulse.pause_tracker` | `tracker_id` | 暂停支持暂停的运行中倒计时。 |
 | `gamepulse.resume_tracker` | `tracker_id` | 继续已暂停的倒计时。 |
