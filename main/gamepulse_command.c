@@ -66,14 +66,10 @@ gamepulse_command_result_t gamepulse_command_apply(
     }
 
     if (command->operation == GAMEPULSE_COMMAND_ADD) {
-        if (!command->game_id || !command->label || command->duration_ms == 0) {
+        if (!command->game_id || !command->label ||
+            (!command->rule && command->duration_ms == 0)) {
             return result;
         }
-        gamepulse_rule_t default_rule = {
-            .type = GAMEPULSE_RULE_FIXED_COUNTDOWN,
-            .duration_ms = command->duration_ms,
-        };
-        const gamepulse_rule_t *rule = command->rule ? command->rule : &default_rule;
         const int slot = command->rule
             ? gamepulse_scheduler_add_rule(scheduler, command->game_id,
                   command->label, rule, command->priority, now_ms)
