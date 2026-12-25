@@ -43,7 +43,7 @@ Profiles should be editable/persisted data, not a compile-time enum. For resourc
 
 - The portable scheduler supports 64 concurrent timer slots and arbitrary game ID strings.
 - Each timer has a stable ID.
-- `gamepulse_command_apply()` is the transport-independent command boundary. It supports add, update, pause, resume, complete, delete, and list-count operations.
+- `gamepulse_command_apply()` is the transport-independent command boundary. It supports add, update, pause, resume, complete, and delete operations. `gamepulse_command_list()` returns stable-ID snapshots of every stored timer for the AI list tool.
 - The current GamePulse branch still uses ESP-IDF 5.5.3 and has no voice assistant/MCP transport integrated.
 - FoloToy's XiaoZhi Passport project documents device-side MCP tool registration, but its current project requirements specify ESP-IDF 6.0.1 or later. Integrating that runtime directly therefore requires an explicit SDK migration decision; alternatively, a compatible MCP/voice transport must be ported and validated for this branch.
 
