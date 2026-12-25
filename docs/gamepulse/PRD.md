@@ -1,51 +1,73 @@
-<p align="right"><strong>English</strong> · <a href="PRD.zh_CN.md">简体中文</a></p>
+ <p align="right"><strong>English</strong> · <a href="PRD.zh_CN.md">简体中文</a></p>
 
 # GamePulse — Product Requirements
 
 ## Goal
 
-GamePulse is a compact, offline-first multi-game action and cooldown tracker for FoloToy AI Passport. It answers one question at a glance: **what should I do next, and when?**
+GamePulse is a voice-first, multi-game timer assistant for FoloToy AI Passport. Its primary workflow is conversational: tell the Passport what happened or what you want to track, and the AI updates the timers. The display is a glanceable dashboard and a manual fallback, not the main data-entry method.
 
-Target: ESP32-C3, 8 MB flash, no PSRAM, 240 × 320 portrait display. Compatibility mode: `standard` — all functionality is available through UP, DOWN, and OK on both Standard and Motion editions. Motion input is not required.
+Target: ESP32-C3, 8 MB flash, no PSRAM, 240 × 320 portrait display. Compatibility mode: `standard`; all essential controls work with UP, DOWN, and OK on Standard and Motion editions. Motion input is not required.
 
-## Games
+## Games and extensibility
 
-Initial game profiles:
-- Torn — optional API-assisted synchronization, only for fields supported by Torn's documented API and only after the user configures an API key.
-- HoboWars
-- Masked City
-- Zed City
-- Cartel Empire
+- Initial examples: Torn, HoboWars, Masked City, Zed City, and Cartel Empire.
+- Users can add more games without changing the timer engine or recompiling a hard-coded game list.
+- Every timer stores a game identifier string, not a numeric index into a fixed five-game array.
+- Game display names and optional aliases are application data and must be persistable.
+- Timers are not limited to 16. The first embedded implementation supports up to 64 concurrent action timers, with the limit isolated in one configuration constant and reviewed against measured heap/NVS use before increasing it.
 
-Games without an API use manual timers. The data model must allow adding future games without changing timer-engine logic.
+## Voice-first interaction
 
-## Main experience
+The intended interaction is a natural-language conversation with an AI assistant. The AI interprets speech and invokes a structured GamePulse command interface; the microcontroller does not attempt to run an LLM locally.
 
-1. **Next Up dashboard** — show the nearest actionable timer, remaining time, game name, action label, and a compact list of other upcoming actions.
-2. **Game list** — select a game and view its tracked actions.
-3. **Action editor** — create an action with a name, duration, optional note, and optional repeat behavior.
-4. **Timer controls** — start, pause, resume, complete, and reset an action.
-5. **Settings** — brightness and screen-off timeout; API configuration only if implemented securely.
+Example requests:
+- "Torn energy will be full in 45 minutes."
+- "I just used my nerve. It should recover in two hours."
+- "Add a 30-minute HoboWars timer."
+- "Change my Zed City scavenging timer to 20 minutes."
+- "Mark the Cartel Empire timer as done."
+- "What is ready now, and what comes next?"
 
-UP/DOWN move selection. OK selects or confirms. Long OK navigates back or opens contextual actions; exact short/long semantics must be checked against the BSP button API and repository examples before implementation. Wake presses must be consumed.
+The command interface must support adding, updating, pausing, resuming, completing, deleting, and listing timers. Each timer has a stable ID so a follow-up command can target the correct timer even if the display order changes.
 
-## Timer behavior
+The AI must:
+- Resolve game names and aliases against the user's configured game list.
+- Ask a short clarification when the game, action, or duration is ambiguous.
+- Confirm the interpreted game/action/duration after a successful change.
+- Never invent a duration or claim a timer was updated when the command failed.
+- Distinguish "in 30 minutes" (a relative countdown) from a clock time such as "at 6:30".
+- Ask before replacing or deleting an existing timer when the target is uncertain.
 
-- Store deadlines as UTC/epoch seconds and use monotonic time for in-session countdown display where appropriate.
-- Persist timer state and settings in NVS with a versioned schema.
-- On reboot, reconstruct remaining time from persisted wall-clock data only if a trustworthy time source is available. Otherwise mark timers as needing time correction; never silently invent elapsed time.
+## AI integration architecture
+
+- Speech capture, speech-to-text, LLM interpretation, and text-to-speech are separate services; GamePulse owns timer state and validates structured commands.
+- Prefer an AI tool/MCP integration when the chosen Passport voice-assistant runtime supports it. A transport adapter must call the same portable command API used by host tests.
+- Keep network credentials out of firmware source. Any Wi-Fi provisioning, cloud account, server endpoint, or API key must be configured explicitly and stored securely.
+- Do not claim voice control is complete until an actual end-to-end voice request is tested on the device.
+- The current BSP exposes microphone PCM read/write, but that alone is not speech recognition or an AI assistant. The selected STT/LLM/TTS or MCP runtime must be integrated and validated separately.
+
+## Timer behavior and storage
+
+- Support at least 64 concurrent timers in the initial implementation; keep the capacity configurable.
+- Store a stable timer ID, game ID, action label, duration/deadline, state, priority, and creation order.
+- Persist timer state and custom game profiles in NVS using a versioned schema.
+- Use monotonic time during a running session. After reboot, reconstruct elapsed time only from a trustworthy wall clock; otherwise mark affected timers as needing time correction rather than guessing.
 - Expired timers become READY and remain visible until completed or restarted.
-- Sort actionable items by earliest due time; break ties by user-defined priority and stable creation order.
-- Support multiple concurrent timers per game and across games.
-- Keep the timer engine independent of ESP-IDF and LVGL; cover it with host tests.
+- Sort by earliest due time, then user priority, then creation order.
+- Timers for different games run concurrently.
+
+## Dashboard and manual fallback
+
+1. **Next Up dashboard** — nearest actionable timer, game, action, remaining time, ready state, and a compact upcoming list.
+2. **Games** — configured games, aliases, and their timers.
+3. **Timer details** — edit, pause, resume, complete, reset, or delete.
+4. **Settings** — voice connection status, brightness, dimming, and time-source status.
+
+Manual timer entry remains available as a fallback, but routine updates should be possible by speaking to the assistant. UP/DOWN navigate; OK selects; long-press behavior must be verified against BSP examples before implementation.
 
 ## Torn integration
 
-Torn API support is optional and must not block manual use. Never hard-code credentials. Provide a user-entered API key only if secure storage and an explicit opt-in flow are implemented. Do not assume API endpoints expose every game action or cooldown. Unsupported actions remain manual. Network work must run in a worker task, never in button callbacks or the LVGL render path.
-
-## UI direction
-
-Create a fresh, purposeful dashboard rather than reusing the baseline hardware-test menu or `ui_pixel` shell. Use a dark, high-contrast "mission control" visual language with a clear next-action focus, restrained accent colors, legible typography, and compact rows. Keep critical content inside the 30 px rounded-corner safe area.
+Torn API synchronization is optional and opt-in. Use only documented API fields and user-provided credentials. Do not assume the API exposes every game action. Manual or AI-spoken updates remain available for unsupported timers.
 
 ## Power and reliability
 
@@ -53,22 +75,23 @@ Create a fresh, purposeful dashboard rather than reusing the baseline hardware-t
 - Dim after roughly 45 seconds of inactivity; turn the display off after roughly 3 minutes, with configurable timeout and optional always-on mode.
 - Wake on any physical button and consume the wake press.
 - Show battery state when available; degrade gracefully when unavailable.
-- No motion sensor dependency; Standard edition must boot and operate fully.
+- Keep audio, network, and storage work out of button callbacks and LVGL rendering.
+- No motion sensor dependency.
 
 ## Acceptance criteria
 
-- Add, edit, start, pause, resume, complete, and delete manual action timers.
-- Multiple games and simultaneous timers work correctly.
+- More than 16 concurrent timers work; initial target is 64.
+- Custom game IDs and aliases work without changing timer-engine code.
+- A voice request can create or update a timer through the AI command adapter and receives a truthful spoken/text confirmation.
+- Ambiguous commands ask for clarification and do not modify the wrong timer.
+- Timer IDs remain stable across list reordering and persist across reboot.
 - Dashboard always identifies the next due/ready action.
-- Timer state survives restart without fabricating time when wall clock is unavailable.
-- Three-button navigation is complete and discoverable.
-- Brightness, dimming, and screen-off settings work and persist.
-- Pure logic has host tests; run repository static, firmware, and full validation gates.
-- Report build, host tests, and device tests separately. Flash only after explicit user approval.
+- Restart recovery never fabricates elapsed time.
+- Host tests cover timer logic, scheduler capacity, command validation, and ambiguous/invalid operations.
+- Repository static, firmware, and device validation are reported separately.
 
-## Assumptions and open implementation constraints
+## Implementation constraints and assumptions
 
-- Initial app is offline-first; no cloud service or phone companion is required.
-- Torn API synchronization is a later, opt-in integration, not a prerequisite for the first usable increment.
-- Since the device has no touch input and only three keys, text entry for action names and API keys must be designed deliberately (for example, a character picker) or deferred to a later companion workflow.
-- Real-world clock availability and reboot-time timer reconstruction must be verified against the actual firmware's time facilities before claiming accurate offline countdowns.
+- The current branch is an ESP-IDF 5.5.3 application and has no voice assistant runtime integrated yet.
+- FoloToy voice services or an MCP-capable assistant runtime may be used, but compatibility with this branch must be proven before selecting the final transport.
+- The 64-timer capacity is a first target, not a promise of unlimited storage. Increase only after memory and persistence measurements.
