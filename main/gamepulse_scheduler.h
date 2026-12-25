@@ -5,6 +5,7 @@
 #include <stdint.h>
 
 #include "gamepulse_timer.h"
+#include "gamepulse_rule.h"
 
 /* Static slots keep allocation predictable on the ESP32-C3 (no PSRAM). */
 #define GAMEPULSE_MAX_ACTIONS 64
@@ -19,6 +20,7 @@ typedef struct {
     uint8_t priority;
     uint32_t order;
     gamepulse_timer_t timer;
+    gamepulse_rule_t rule;
 } gamepulse_action_t;
 
 typedef struct {
@@ -31,6 +33,13 @@ void gamepulse_scheduler_init(gamepulse_scheduler_t *scheduler);
 int gamepulse_scheduler_add(gamepulse_scheduler_t *scheduler,
                             const char *game_id, const char *label,
                             uint64_t duration_ms, uint8_t priority);
+int gamepulse_scheduler_add_rule(gamepulse_scheduler_t *scheduler,
+                                 const char *game_id, const char *label,
+                                 const gamepulse_rule_t *rule,
+                                 uint8_t priority, uint64_t now_ms);
+bool gamepulse_scheduler_set_rule(gamepulse_scheduler_t *scheduler, int index,
+                                  const gamepulse_rule_t *rule,
+                                  uint64_t now_ms);
 int gamepulse_scheduler_find_id(const gamepulse_scheduler_t *scheduler,
                                 uint32_t action_id);
 bool gamepulse_scheduler_remove(gamepulse_scheduler_t *scheduler, int index);
