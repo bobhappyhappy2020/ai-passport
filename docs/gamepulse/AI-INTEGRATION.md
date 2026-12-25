@@ -69,11 +69,22 @@ A **layout preset** restores tracker definitions, rules, alarms, and sync settin
 
 ## Current implementation boundary
 
-- The portable scheduler currently supports 64 concurrent timer slots and arbitrary game ID strings.
-- The current rule engine supports fixed countdown and a basic regeneration duration calculation. It does not yet implement drain, clock-mark alignment, fixed-cooldown lifecycle, daily reset, alarms, layouts, snapshots, or Torn sync.
-- `gamepulse_command_apply()` is the transport-independent timer command boundary; it currently supports add, update, pause, resume, complete, and delete. `gamepulse_command_list()` returns stable-ID snapshots.
-- The current branch uses ESP-IDF 5.5.3 and has no voice assistant/MCP transport integrated.
-- FoloToy's XiaoZhi Passport project documents device-side MCP tool registration, but its current project requirements specify ESP-IDF 6.0.1 or later. Direct integration requires an explicit SDK migration decision; alternatively, a compatible MCP/voice transport must be ported and validated for this branch.
+Implemented in the portable C layer:
+- 64 tracker slots with arbitrary game ID strings and stable IDs.
+- Regeneration and drain bars, including elapsed and clock-mark tick modes.
+- Manual countdowns, fixed cooldowns, and daily resets using a fixed UTC offset.
+- Resource set/delta operations, cooldown start, independent alarm preference, deletion, snapshots, and urgency-sorted top-list selection.
+- A transport-independent tracker command adapter with focused host tests wired into `tools/validate.sh`.
+
+Not implemented yet:
+- Persistent NVS storage and reboot/time-source recovery.
+- Physical dashboard and the top-five/six screen.
+- Actual alarm delivery/snooze/acknowledgement.
+- Editing an existing tracker's full rule through the command adapter.
+- Layout presets, snapshots, Torn API sync, and cross-device sync.
+- MCP/voice transport and end-to-end speech testing.
+
+The older `gamepulse_command_apply()` timer API remains as a compatibility layer. The current branch uses ESP-IDF 5.5.3 and has no voice assistant/MCP transport integrated. FoloToy's XiaoZhi Passport project documents device-side MCP tool registration, but its current project requirements specify ESP-IDF 6.0.1 or later. Direct integration requires an explicit SDK migration decision; alternatively, a compatible MCP/voice transport must be ported and validated for this branch.
 
 ## Security and reliability
 
