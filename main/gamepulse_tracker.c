@@ -209,6 +209,7 @@ static bool evaluate(const gamepulse_tracker_t *tracker,
                     gamepulse_tracker_snapshot_t *snapshot)
 {
     snapshot->tracker_id = tracker->id;
+    snapshot->order = tracker->order;
     memcpy(snapshot->game_id, tracker->game_id, sizeof(snapshot->game_id));
     memcpy(snapshot->label, tracker->label, sizeof(snapshot->label));
     snapshot->type = tracker->type;
@@ -257,8 +258,11 @@ static bool evaluate(const gamepulse_tracker_t *tracker,
 
     if (tracker->type == GAMEPULSE_TRACKER_DAILY_RESET) {
         if (wall_now_ms == 0) return false;
+        if (wall_now_ms > (uint64_t)INT64_MAX) return false;
         const int64_t offset_ms =
             (int64_t)tracker->utc_offset_minutes * (int64_t)MINUTE_MS;
+        if (offset_ms > 0 &&
+            wall_now_ms > (uint64_t)(INT64_MAX - offset_ms)) return false;
         const int64_t local_now = (int64_t)wall_now_ms + offset_ms;
         if (local_now < 0) return false;
         const uint64_t local = (uint64_t)local_now;
@@ -266,9 +270,10 @@ static bool evaluate(const gamepulse_tracker_t *tracker,
         uint64_t next_local = today +
             (uint64_t)tracker->daily_minute * MINUTE_MS;
         if (next_local <= local) {
-            if (next_local > UINT64_MAX - DAY_MS) return false;
+            if (next_local > (uint64_t)INT64_MAX - DAY_MS) return false;
             next_local += DAY_MS;
         }
+        if (next_local > (uint64_t)INT64_MAX) return false;
         const int64_t next_utc = (int64_t)next_local - offset_ms;
         if (next_utc < 0) return false;
         snapshot->due_wall_ms = (uint64_t)next_utc;
@@ -384,7 +389,9 @@ static bool comes_before(const gamepulse_tracker_snapshot_t *left,
     if (left_ready != right_ready) return left_ready;
     if (left->remaining_ms != right->remaining_ms)
         return left->remaining_ms < right->remaining_ms;
-    return left->priority > right->priority;
+    if (left->priority != right->priority)
+        return left->priority > right->priority;
+    return left->order < right->order;
 }
 
 size_t gamepulse_tracker_top(const gamepulse_tracker_store_t *store,
