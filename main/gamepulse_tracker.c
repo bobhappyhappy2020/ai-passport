@@ -104,7 +104,7 @@ int gamepulse_tracker_add_countdown(
     tracker->duration_ms = duration_ms;
     tracker->remaining_ms = duration_ms;
     tracker->state = start_now ? GAMEPULSE_TRACKER_ACTIVE
-                               : GAMEPULSE_TRACKER_READY;
+                               : GAMEPULSE_TRACKER_IDLE;
     if (start_now) tracker->started_monotonic_ms = monotonic_now_ms;
     return index;
 }
@@ -150,15 +150,18 @@ static bool update_bar(const gamepulse_tracker_t *tracker,
             elapsed = monotonic_now_ms - tracker->anchor_monotonic_ms;
         const uint64_t ticks = elapsed / tracker->interval_ms;
         until_tick = tracker->interval_ms - (elapsed % tracker->interval_ms);
-        uint64_t change = ticks * (uint64_t)tracker->units_per_tick;
+        uint64_t change = ticks > UINT64_MAX / tracker->units_per_tick
+                        ? UINT64_MAX
+                        : ticks * (uint64_t)tracker->units_per_tick;
         if (tracker->type == GAMEPULSE_TRACKER_REGENERATION) {
-            uint64_t value = (uint64_t)tracker->current_value + change;
-            *current_value = value >= tracker->target_value
-                           ? tracker->target_value : (uint32_t)value;
+            const uint32_t distance = tracker->target_value -
+                                      tracker->current_value;
+            *current_value = change >= distance ? tracker->target_value
+                : tracker->current_value + (uint32_t)change;
         } else {
-            *current_value = change >=
-                (uint64_t)(tracker->current_value - tracker->target_value)
-                ? tracker->target_value
+            const uint32_t distance = tracker->current_value -
+                                      tracker->target_value;
+            *current_value = change >= distance ? tracker->target_value
                 : tracker->current_value - (uint32_t)change;
         }
     } else {
@@ -170,15 +173,18 @@ static bool update_bar(const gamepulse_tracker_t *tracker,
         const uint64_t ticks = current_tick - anchor_tick;
         until_tick = tracker->interval_ms -
                      (wall_now_ms % tracker->interval_ms);
-        uint64_t change = ticks * (uint64_t)tracker->units_per_tick;
+        uint64_t change = ticks > UINT64_MAX / tracker->units_per_tick
+                        ? UINT64_MAX
+                        : ticks * (uint64_t)tracker->units_per_tick;
         if (tracker->type == GAMEPULSE_TRACKER_REGENERATION) {
-            uint64_t value = (uint64_t)tracker->current_value + change;
-            *current_value = value >= tracker->target_value
-                           ? tracker->target_value : (uint32_t)value;
+            const uint32_t distance = tracker->target_value -
+                                      tracker->current_value;
+            *current_value = change >= distance ? tracker->target_value
+                : tracker->current_value + (uint32_t)change;
         } else {
-            *current_value = change >=
-                (uint64_t)(tracker->current_value - tracker->target_value)
-                ? tracker->target_value
+            const uint32_t distance = tracker->current_value -
+                                      tracker->target_value;
+            *current_value = change >= distance ? tracker->target_value
                 : tracker->current_value - (uint32_t)change;
         }
     }
@@ -237,6 +243,9 @@ static bool evaluate(const gamepulse_tracker_t *tracker,
                 ? 0 : tracker->remaining_ms - elapsed;
             snapshot->state = snapshot->remaining_ms == 0
                             ? GAMEPULSE_TRACKER_READY : GAMEPULSE_TRACKER_ACTIVE;
+        } else if (tracker->state == GAMEPULSE_TRACKER_IDLE) {
+            snapshot->remaining_ms = 0;
+            snapshot->state = GAMEPULSE_TRACKER_IDLE;
         } else {
             snapshot->remaining_ms = tracker->remaining_ms;
         }
@@ -316,20 +325,21 @@ bool gamepulse_tracker_apply_delta(gamepulse_tracker_store_t *store,
     const gamepulse_tracker_t *tracker = &store->trackers[index];
     if (tracker->type != GAMEPULSE_TRACKER_REGENERATION &&
         tracker->type != GAMEPULSE_TRACKER_DRAIN) return false;
-    const uint32_t direction = tracker->type == GAMEPULSE_TRACKER_REGENERATION
-                             ? tracker->target_value - tracker->current_value
-                             : tracker->current_value - tracker->target_value;
-    const int64_t signed_direction = tracker->type == GAMEPULSE_TRACKER_REGENERATION
-                                   ? delta : -delta;
-    if (signed_direction > 0 &&
-        (uint64_t)signed_direction > direction) return false;
-    if (signed_direction < 0 &&
-        (uint64_t)(-(signed_direction + 1)) + 1 >
-        (uint64_t)UINT32_MAX - direction) return false;
-    const int64_t updated = (int64_t)tracker->current_value +
-        (tracker->type == GAMEPULSE_TRACKER_REGENERATION ? delta : delta);
-    if (updated < 0 || updated > UINT32_MAX) return false;
-    return gamepulse_tracker_set_value(store, tracker_id, (uint32_t)updated,
+
+    gamepulse_tracker_snapshot_t current;
+    if (!evaluate(tracker, monotonic_now_ms, wall_now_ms, &current))
+        return false;
+    const uint32_t value = current.current_value;
+    if ((delta > 0 && (uint64_t)delta > (uint64_t)UINT32_MAX - value) ||
+        (delta < 0 && (uint64_t)(-(delta + 1)) + 1 > value)) return false;
+    const uint32_t updated = delta >= 0
+        ? value + (uint32_t)delta
+        : value - (uint32_t)(-(delta + 1)) - 1U;
+    if ((tracker->type == GAMEPULSE_TRACKER_REGENERATION &&
+         updated > tracker->target_value) ||
+        (tracker->type == GAMEPULSE_TRACKER_DRAIN &&
+         updated < tracker->target_value)) return false;
+    return gamepulse_tracker_set_value(store, tracker_id, updated,
                                        monotonic_now_ms, wall_now_ms);
 }
 
@@ -384,23 +394,25 @@ size_t gamepulse_tracker_top(const gamepulse_tracker_store_t *store,
 {
     if (!store) return 0;
     size_t total = 0;
+    size_t written = 0;
     for (int i = 0; i < GAMEPULSE_TRACKER_CAPACITY; ++i) {
         const gamepulse_tracker_t *tracker = &store->trackers[i];
         if (!tracker->used) continue;
+        gamepulse_tracker_snapshot_t candidate;
+        if (!evaluate(tracker, monotonic_now_ms, wall_now_ms, &candidate) ||
+            candidate.state == GAMEPULSE_TRACKER_IDLE) continue;
         ++total;
         if (!snapshots || capacity == 0) continue;
-        gamepulse_tracker_snapshot_t candidate;
-        if (!evaluate(tracker, monotonic_now_ms, wall_now_ms, &candidate))
-            continue;
+
         size_t position = 0;
-        while (position < capacity &&
-               position < total - 1 &&
+        while (position < written &&
                !comes_before(&candidate, &snapshots[position])) ++position;
         if (position >= capacity) continue;
-        const size_t last = total < capacity ? total - 1 : capacity - 1;
+        const size_t last = written < capacity ? written : capacity - 1;
         for (size_t j = last; j > position; --j)
             snapshots[j] = snapshots[j - 1];
         snapshots[position] = candidate;
+        if (written < capacity) ++written;
     }
     return total;
 }
