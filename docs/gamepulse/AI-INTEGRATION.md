@@ -4,59 +4,81 @@
 
 ## Intended experience
 
-The user speaks naturally to the Passport. The assistant interprets the request and invokes a GamePulse tool; GamePulse validates and applies the operation locally. The assistant then reports the actual result.
+The user speaks naturally to Passport. The assistant interprets the request and invokes a GamePulse tool; GamePulse validates and applies the operation locally. The assistant reports only the result returned by the device.
 
 The ESP32-C3 does not run the language model. Speech recognition and language understanding belong to the connected voice-assistant service.
 
 ## Recommended tool surface
 
-Register these device-side tools through the selected MCP-capable assistant runtime:
+The initial timer command API is a transport-independent foundation. The full tracker tool surface should grow to include:
 
 | Tool | Required arguments | Behavior |
 | --- | --- | --- |
-| `gamepulse.add_timer` | `game_id`, `label`, `duration_seconds` | Create and start a timer; return its stable ID. |
-| `gamepulse.update_timer` | `timer_id`, `duration_seconds` | Replace its countdown and restart it. Optional `game_id` and `label` rename/reassign it. |
-| `gamepulse.pause_timer` | `timer_id` | Pause a running timer. |
-| `gamepulse.resume_timer` | `timer_id` | Resume a paused timer. |
-| `gamepulse.complete_timer` | `timer_id` | Mark a READY timer complete. |
-| `gamepulse.delete_timer` | `timer_id` | Delete a timer. |
-| `gamepulse.list_timers` | none | Return all active, paused, ready, and idle timer records. |
+| `gamepulse.add_tracker` | `game_id`, `label`, `tracker_type`, type-specific rule | Create a tracker with a stable ID. |
+| `gamepulse.update_tracker` | `tracker_id`, changed fields | Update only supplied fields; validate atomically. |
+| `gamepulse.resource_event` | `tracker_id`, `delta` or confirmed `current_value` | Apply a reported gain/spend using the saved rule; reject unknown/ambiguous state. |
+| `gamepulse.start_cooldown` | `tracker_id` | Start/restart its configured fixed cooldown. |
+| `gamepulse.set_alarm` | `tracker_id`, `enabled` | Change only that tracker's alarm preference. |
+| `gamepulse.pause_tracker` | `tracker_id` | Pause a supported running countdown. |
+| `gamepulse.resume_tracker` | `tracker_id` | Resume a paused countdown. |
+| `gamepulse.complete_tracker` | `tracker_id` | Mark a ready tracker acknowledged/completed. |
+| `gamepulse.delete_tracker` | `tracker_id` | Delete a tracker after resolving identity/confirmation. |
+| `gamepulse.list_trackers` | optional game/filter | Return values, rules, status, alarm and sync metadata. |
+| `gamepulse.next_up` | none | Return nearest due trackers and all currently ready trackers. |
 
-Durations are integer seconds at the tool boundary and converted to milliseconds after range validation. Timer IDs are stable identifiers, never array positions.
+Tracker types:
+- `regeneration`: current, maximum/target, units gained, interval, and tick mode.
+- `drain`: current, alert/target, units lost, interval, and tick mode.
+- `manual_countdown`: duration or absolute due time.
+- `fixed_cooldown`: duration, started by an explicit action.
+- `daily_reset`: local clock time and recurrence.
 
-## User-defined rules
+For regeneration and drain, `tick_mode` is either `elapsed` (interval measured from a confirmed event/update) or `clock_marks` (aligned to wall-clock boundaries). Clock-mark and daily-reset calculations require a trustworthy wall clock.
 
-Each timer/action owns its own rule. The user can configure a fixed countdown duration or a regeneration formula (current value, target value, units restored per interval, interval length). GamePulse calculates the required countdown using the saved rule and rounds regeneration up to a whole interval. Rules may be copied as presets, but editing one action must not modify another action's rule.
+The existing `gamepulse.add_timer`, `update_timer`, `pause_timer`, `resume_timer`, `complete_timer`, `delete_timer`, and `list_timers` APIs remain a compatibility layer while the richer tracker model is implemented. Durations at the transport boundary use integer seconds and are range-checked before conversion.
 
-When the user says a resource was consumed, AI should use the saved rule and a trusted current resource value. If the current value is unknown, ask the user; do not infer it from an old or assumed value. Voice commands can then simply report events or request a timer change without asking the user to repeat the full rule each time.
+## User-defined rules and event interpretation
+
+Each tracker owns its rule. Reusable presets may be copied, but editing one tracker must not mutate another.
+
+The AI should reuse saved rules. Examples:
+- "Torn energy is at 75" -> set the confirmed current value to 75 and recalculate.
+- "I spent 20 nerve" -> subtract 20 from the last trusted current value only if it is still valid; otherwise ask for the current value.
+- "Start my recycle point cooldown" -> start that tracker's configured fixed cooldown.
+- "Turn off the medicine cooldown alarm" -> change only that tracker's alarm flag.
+- "My daily raid resets at 1 AM" -> configure the local daily reset time after confirming the intended game/time zone if unclear.
+
+For resource events, never infer an amount from conversational context if it is not explicit. Reject underflow/overflow or ask how to handle it; do not silently wrap or clamp unless the user explicitly configured that behavior. The device's successful response is the source of truth.
 
 ## Natural-language interpretation rules
 
-- "Torn energy will be full in 45 minutes" means add/start a 2,700-second timer for the Torn energy action.
-- "I just spent energy" should use a configured Torn energy rule and the known/current resource amount if available. If the required amount or rule is unknown, ask a short clarification instead of guessing.
-- "Move the HoboWars timer to 20 minutes" must identify the intended existing timer. If more than one matches, ask which one.
-- "What's ready?" and "what is next?" should call `gamepulse.list_timers` and answer from returned state, not model memory.
-- Do not claim a change succeeded until the device tool returns success.
-- A natural-language mention of a timer is not authorization to delete or replace an ambiguous existing timer.
+- Resolve game and tracker names using configured names and aliases. The same label in two games is not a unique target.
+- Ask a short clarification when multiple trackers match or when a required current value/time zone is missing.
+- Distinguish relative durations ("in 30 minutes") from wall-clock times ("at 6:30 PM").
+- "What's ready?" and "what is next?" must use live device state, not model memory.
+- Do not claim an update succeeded until the device tool returns success.
+- A mention of a tracker is not authorization to delete or replace an ambiguous tracker.
 
-## Game profiles and rules
+## Game profiles, sync, and presets
 
-Game IDs are stable slugs such as `torn`, `hobowars`, `masked-city`, `zed-city`, and `cartel-empire`. New IDs are accepted by the timer engine; the application layer owns display names, aliases, action presets, and optional regeneration/cooldown rules.
+Game IDs are stable slugs; new games are user data, not a compile-time enum. Application data owns display names, aliases, tracker definitions, and optional API mappings.
 
-Profiles should be editable/persisted data, not a compile-time enum. For resource regeneration, store the rate/formula and maximum/current resource assumptions needed to calculate a full-ready timer. If current state cannot be obtained from a documented API or supplied by the user, ask rather than invent it.
+Torn API sync is opt-in. Only documented fields may be mapped. Keep API credentials out of source, logs, model prompts, and display output. Sync must expose its last successful time and configured interval, respect rate limits, and leave unsupported trackers manually/voice editable. A sync failure must not overwrite good local data with guessed/default values.
+
+A **layout preset** restores tracker definitions, rules, alarms, and sync settings without overwriting current live values or active deadlines. A **snapshot** restores both configuration and live values/deadlines and therefore requires explicit confirmation. Cross-device preset synchronization is not part of the initial offline-first implementation.
 
 ## Current implementation boundary
 
-- The portable scheduler supports 64 concurrent timer slots and arbitrary game ID strings.
-- Each timer has a stable ID.
-- `gamepulse_command_apply()` is the transport-independent command boundary. It supports add, update, pause, resume, complete, and delete operations. `gamepulse_command_list()` returns stable-ID snapshots of every stored timer for the AI list tool.
-- The current GamePulse branch still uses ESP-IDF 5.5.3 and has no voice assistant/MCP transport integrated.
-- FoloToy's XiaoZhi Passport project documents device-side MCP tool registration, but its current project requirements specify ESP-IDF 6.0.1 or later. Integrating that runtime directly therefore requires an explicit SDK migration decision; alternatively, a compatible MCP/voice transport must be ported and validated for this branch.
+- The portable scheduler currently supports 64 concurrent timer slots and arbitrary game ID strings.
+- The current rule engine supports fixed countdown and a basic regeneration duration calculation. It does not yet implement drain, clock-mark alignment, fixed-cooldown lifecycle, daily reset, alarms, layouts, snapshots, or Torn sync.
+- `gamepulse_command_apply()` is the transport-independent timer command boundary; it currently supports add, update, pause, resume, complete, and delete. `gamepulse_command_list()` returns stable-ID snapshots.
+- The current branch uses ESP-IDF 5.5.3 and has no voice assistant/MCP transport integrated.
+- FoloToy's XiaoZhi Passport project documents device-side MCP tool registration, but its current project requirements specify ESP-IDF 6.0.1 or later. Direct integration requires an explicit SDK migration decision; alternatively, a compatible MCP/voice transport must be ported and validated for this branch.
 
 ## Security and reliability
 
-- Do not embed Wi-Fi credentials, API keys, or server tokens in source.
-- Validate tool arguments and timer IDs on-device even when the LLM supplies them.
+- Validate all tool arguments on-device, even when the LLM supplies them.
 - Keep storage and network work in worker tasks, not button callbacks or the LVGL task.
-- Persist timers with a versioned schema. On reboot, use only a trustworthy wall clock to reconstruct elapsed time.
+- Persist tracker state with a versioned schema. Use monotonic time within a session and a trustworthy wall clock for cross-reboot, clock-mark, and daily-reset calculations.
+- If time cannot be trusted, mark affected trackers as needing correction rather than inventing elapsed time.
 - Voice integration is not complete until an end-to-end spoken command is demonstrated on physical hardware.
