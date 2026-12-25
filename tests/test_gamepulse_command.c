@@ -50,6 +50,12 @@ int main(void)
     };
     result = gamepulse_command_apply(&scheduler, &command, 5000);
     assert(result.status == GAMEPULSE_COMMAND_OK && result.timer_count == 1);
+    gamepulse_timer_snapshot_t snapshots[GAMEPULSE_MAX_ACTIONS];
+    assert(gamepulse_command_list(&scheduler, snapshots,
+                                  GAMEPULSE_MAX_ACTIONS, 5000) == 1);
+    assert(snapshots[0].timer_id == id);
+    assert(snapshots[0].remaining_ms == 119000);
+    assert(snapshots[0].label[0] == 'E');
 
     command = (gamepulse_command_t) {
         .operation = GAMEPULSE_COMMAND_COMPLETE, .timer_id = id
