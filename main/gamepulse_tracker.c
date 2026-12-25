@@ -116,15 +116,22 @@ int gamepulse_tracker_add_daily_reset(
     uint8_t priority, uint64_t wall_now_ms)
 {
     if (daily_minute >= 1440 || utc_offset_minutes < -840 ||
-        utc_offset_minutes > 840 || wall_now_ms == 0) return -1;
+        utc_offset_minutes > 840 || wall_now_ms == 0 ||
+        wall_now_ms > (uint64_t)INT64_MAX) return -1;
     const int index = allocate_tracker(store, game_id, label,
         GAMEPULSE_TRACKER_DAILY_RESET, alarm_enabled, priority);
     if (index < 0) return -1;
     gamepulse_tracker_t *tracker = &store->trackers[index];
     tracker->daily_minute = daily_minute;
     tracker->utc_offset_minutes = utc_offset_minutes;
-    const int64_t local_now = (int64_t)wall_now_ms +
+    const int64_t offset_ms =
         (int64_t)utc_offset_minutes * (int64_t)MINUTE_MS;
+    if (offset_ms > 0 &&
+        wall_now_ms > (uint64_t)(INT64_MAX - offset_ms)) {
+        memset(tracker, 0, sizeof(*tracker));
+        return -1;
+    }
+    const int64_t local_now = (int64_t)wall_now_ms + offset_ms;
     if (local_now < 0) {
         memset(tracker, 0, sizeof(*tracker));
         return -1;
@@ -286,6 +293,9 @@ static bool evaluate(const gamepulse_tracker_t *tracker,
             const uint64_t due_local =
                 (uint64_t)local_day * DAY_MS +
                 (uint64_t)tracker->daily_minute * MINUTE_MS;
+            if (due_local > (uint64_t)INT64_MAX ||
+                (offset_ms < 0 && due_local >
+                 (uint64_t)(INT64_MAX + offset_ms))) return false;
             const int64_t due_utc = (int64_t)due_local - offset_ms;
             if (due_utc < 0) return false;
             snapshot->due_wall_ms = (uint64_t)due_utc;
@@ -301,7 +311,9 @@ static bool evaluate(const gamepulse_tracker_t *tracker,
             return false;
         const uint64_t due_local = (uint64_t)target_day * DAY_MS +
             (uint64_t)tracker->daily_minute * MINUTE_MS;
-        if (due_local > (uint64_t)INT64_MAX) return false;
+        if (due_local > (uint64_t)INT64_MAX ||
+            (offset_ms < 0 && due_local >
+             (uint64_t)(INT64_MAX + offset_ms))) return false;
         const int64_t due_utc = (int64_t)due_local - offset_ms;
         if (due_utc < 0) return false;
         snapshot->due_wall_ms = (uint64_t)due_utc;
