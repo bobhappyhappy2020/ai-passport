@@ -101,11 +101,13 @@ gamepulse_command_result_t gamepulse_command_apply(
     gamepulse_action_t *action = &scheduler->actions[slot];
     bool ok = false;
     switch (command->operation) {
-    case GAMEPULSE_COMMAND_UPDATE:
-        if (!copy_optional(action->game_id, sizeof(action->game_id),
-                           command->game_id) ||
-            !copy_optional(action->label, sizeof(action->label),
-                           command->label)) {
+    case GAMEPULSE_COMMAND_UPDATE: {
+        char new_game_id[GAMEPULSE_GAME_ID_MAX];
+        char new_label[GAMEPULSE_ACTION_LABEL_MAX];
+        memcpy(new_game_id, action->game_id, sizeof(new_game_id));
+        memcpy(new_label, action->label, sizeof(new_label));
+        if (!copy_optional(new_game_id, sizeof(new_game_id), command->game_id) ||
+            !copy_optional(new_label, sizeof(new_label), command->label)) {
             return result;
         }
         if (command->rule) {
@@ -119,7 +121,12 @@ gamepulse_command_result_t gamepulse_command_apply(
             ok = gamepulse_scheduler_set_rule(scheduler, slot,
                                               &fixed_rule, now_ms);
         }
+        if (ok) {
+            memcpy(action->game_id, new_game_id, sizeof(action->game_id));
+            memcpy(action->label, new_label, sizeof(action->label));
+        }
         break;
+    }
     case GAMEPULSE_COMMAND_PAUSE:
         ok = gamepulse_scheduler_pause(scheduler, slot, now_ms);
         break;
