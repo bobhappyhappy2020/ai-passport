@@ -1,6 +1,7 @@
 idf_component_register(
     SRCS "main.c"
          "gamepulse_timer.c"
+         "gamepulse_rule.c"
          "gamepulse_scheduler.c"
          "gamepulse_command.c"
          "demo_navigation.c"
