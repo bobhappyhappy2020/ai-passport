@@ -1,0 +1,78 @@
+#include <assert.h>
+#include <stdint.h>
+
+#include "gamepulse_command.h"
+
+int main(void)
+{
+    gamepulse_scheduler_t scheduler;
+    gamepulse_scheduler_init(&scheduler);
+
+    gamepulse_command_t command = {
+        .operation = GAMEPULSE_COMMAND_ADD,
+        .game_id = "torn",
+        .label = "Energy",
+        .duration_ms = 60000,
+        .priority = 2,
+    };
+    gamepulse_command_result_t result =
+        gamepulse_command_apply(&scheduler, &command, 1000);
+    assert(result.status == GAMEPULSE_COMMAND_OK);
+    assert(result.timer_id != 0 && result.timer_count == 1);
+    const uint32_t id = result.timer_id;
+    int slot = gamepulse_scheduler_find_id(&scheduler, id);
+    assert(slot >= 0);
+    assert(scheduler.actions[slot].timer.state == GAMEPULSE_TIMER_RUNNING);
+
+    command = (gamepulse_command_t) {
+        .operation = GAMEPULSE_COMMAND_UPDATE,
+        .timer_id = id,
+        .label = "Energy full",
+        .duration_ms = 120000,
+    };
+    result = gamepulse_command_apply(&scheduler, &command, 2000);
+    assert(result.status == GAMEPULSE_COMMAND_OK && result.timer_id == id);
+    assert(scheduler.actions[slot].timer.duration_ms == 120000);
+    assert(scheduler.actions[slot].timer.state == GAMEPULSE_TIMER_RUNNING);
+    assert(scheduler.actions[slot].priority == 2);
+
+    command = (gamepulse_command_t) {
+        .operation = GAMEPULSE_COMMAND_PAUSE, .timer_id = id
+    };
+    result = gamepulse_command_apply(&scheduler, &command, 3000);
+    assert(result.status == GAMEPULSE_COMMAND_OK);
+    command.operation = GAMEPULSE_COMMAND_RESUME;
+    result = gamepulse_command_apply(&scheduler, &command, 4000);
+    assert(result.status == GAMEPULSE_COMMAND_OK);
+
+    command = (gamepulse_command_t) {
+        .operation = GAMEPULSE_COMMAND_LIST
+    };
+    result = gamepulse_command_apply(&scheduler, &command, 5000);
+    assert(result.status == GAMEPULSE_COMMAND_OK && result.timer_count == 1);
+
+    command = (gamepulse_command_t) {
+        .operation = GAMEPULSE_COMMAND_COMPLETE, .timer_id = id
+    };
+    result = gamepulse_command_apply(&scheduler, &command, 126000);
+    assert(result.status == GAMEPULSE_COMMAND_NOT_READY);
+    gamepulse_scheduler_update(&scheduler, 124000);
+    result = gamepulse_command_apply(&scheduler, &command, 124000);
+    assert(result.status == GAMEPULSE_COMMAND_OK);
+
+    command = (gamepulse_command_t) {
+        .operation = GAMEPULSE_COMMAND_DELETE, .timer_id = id
+    };
+    result = gamepulse_command_apply(&scheduler, &command, 124000);
+    assert(result.status == GAMEPULSE_COMMAND_NOT_FOUND);
+    assert(result.timer_count == 0);
+
+    command = (gamepulse_command_t) {
+        .operation = GAMEPULSE_COMMAND_PAUSE, .timer_id = 999
+    };
+    result = gamepulse_command_apply(&scheduler, &command, 0);
+    assert(result.status == GAMEPULSE_COMMAND_NOT_FOUND);
+    assert(gamepulse_command_apply(NULL, &command, 0).status ==
+           GAMEPULSE_COMMAND_INVALID);
+    return 0;
+}
