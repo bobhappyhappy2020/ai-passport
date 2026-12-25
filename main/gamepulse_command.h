@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 
 #include "gamepulse_scheduler.h"
 
@@ -38,6 +39,19 @@ typedef struct {
     uint32_t timer_id;
     uint8_t timer_count;
 } gamepulse_command_result_t;
+
+typedef struct {
+    uint32_t timer_id;
+    char game_id[GAMEPULSE_GAME_ID_MAX];
+    char label[GAMEPULSE_ACTION_LABEL_MAX];
+    uint8_t priority;
+    gamepulse_timer_state_t state;
+    uint64_t remaining_ms;
+} gamepulse_timer_snapshot_t;
+
+size_t gamepulse_command_list(const gamepulse_scheduler_t *scheduler,
+                              gamepulse_timer_snapshot_t *snapshots,
+                              size_t capacity, uint64_t now_ms);
 
 /* Portable command boundary for a future MCP/voice transport adapter. */
 gamepulse_command_result_t gamepulse_command_apply(
