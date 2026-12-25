@@ -2,24 +2,19 @@
 
 #include <string.h>
 
-static const gamepulse_game_profile_t s_games[GAMEPULSE_GAME_COUNT] = {
-    { "torn", "Torn" },
-    { "hobowars", "HoboWars" },
-    { "masked-city", "Masked City" },
-    { "zed-city", "Zed City" },
-    { "cartel-empire", "Cartel Empire" },
-};
-
-const gamepulse_game_profile_t *gamepulse_games(size_t *count)
+static size_t bounded_length(const char *value, size_t limit)
 {
-    if (count) *count = GAMEPULSE_GAME_COUNT;
-    return s_games;
+    size_t length = 0;
+    if (!value) return limit;
+    while (length < limit && value[length] != '\0') ++length;
+    return length;
 }
 
 void gamepulse_scheduler_init(gamepulse_scheduler_t *scheduler)
 {
     if (!scheduler) return;
     memset(scheduler, 0, sizeof(*scheduler));
+    scheduler->next_id = 1;
 }
 
 static gamepulse_action_t *get_action(gamepulse_scheduler_t *scheduler,
@@ -31,25 +26,41 @@ static gamepulse_action_t *get_action(gamepulse_scheduler_t *scheduler,
 }
 
 int gamepulse_scheduler_add(gamepulse_scheduler_t *scheduler,
-                            uint8_t game_index, const char *label,
+                            const char *game_id, const char *label,
                             uint64_t duration_ms, uint8_t priority)
 {
-    if (!scheduler || game_index >= GAMEPULSE_GAME_COUNT || !label ||
-        label[0] == '\0' || duration_ms == 0) return -1;
+    if (!scheduler || !game_id || !label || duration_ms == 0) return -1;
 
-    const size_t label_len = strlen(label);
-    if (label_len >= GAMEPULSE_ACTION_LABEL_MAX) return -1;
+    const size_t game_len = bounded_length(game_id, GAMEPULSE_GAME_ID_MAX);
+    const size_t label_len = bounded_length(label, GAMEPULSE_ACTION_LABEL_MAX);
+    if (game_len == 0 || game_len >= GAMEPULSE_GAME_ID_MAX ||
+        label_len == 0 || label_len >= GAMEPULSE_ACTION_LABEL_MAX) return -1;
 
     for (int i = 0; i < GAMEPULSE_MAX_ACTIONS; ++i) {
         gamepulse_action_t *action = &scheduler->actions[i];
         if (action->used) continue;
         if (!gamepulse_timer_init(&action->timer, duration_ms)) return -1;
+
+        uint32_t id = scheduler->next_id++;
+        if (id == 0) id = scheduler->next_id++;
         action->used = true;
-        action->game_index = game_index;
+        action->id = id;
         action->priority = priority;
         action->order = scheduler->next_order++;
+        memcpy(action->game_id, game_id, game_len + 1);
         memcpy(action->label, label, label_len + 1);
         return i;
+    }
+    return -1;
+}
+
+int gamepulse_scheduler_find_id(const gamepulse_scheduler_t *scheduler,
+                                uint32_t action_id)
+{
+    if (!scheduler || action_id == 0) return -1;
+    for (int i = 0; i < GAMEPULSE_MAX_ACTIONS; ++i) {
+        const gamepulse_action_t *action = &scheduler->actions[i];
+        if (action->used && action->id == action_id) return i;
     }
     return -1;
 }
