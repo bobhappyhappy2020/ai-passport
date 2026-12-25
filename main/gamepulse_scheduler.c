@@ -2,6 +2,8 @@
 
 #include <string.h>
 
+#include "gamepulse_rule.h"
+
 static size_t bounded_length(const char *value, size_t limit)
 {
     size_t length = 0;
@@ -49,9 +51,54 @@ int gamepulse_scheduler_add(gamepulse_scheduler_t *scheduler,
         action->order = scheduler->next_order++;
         memcpy(action->game_id, game_id, game_len + 1);
         memcpy(action->label, label, label_len + 1);
+        action->rule.type = GAMEPULSE_RULE_FIXED_COUNTDOWN;
+        action->rule.duration_ms = duration_ms;
         return i;
     }
     return -1;
+}
+
+int gamepulse_scheduler_add_rule(gamepulse_scheduler_t *scheduler,
+                                 const char *game_id, const char *label,
+                                 const gamepulse_rule_t *rule,
+                                 uint8_t priority, uint64_t now_ms)
+{
+    uint64_t duration_ms = 0;
+    if (!gamepulse_rule_duration_ms(rule, &duration_ms)) return -1;
+    const uint64_t timer_duration = duration_ms == 0 ? 1 : duration_ms;
+    const int index = gamepulse_scheduler_add(
+        scheduler, game_id, label, timer_duration, priority);
+    if (index < 0) return -1;
+
+    gamepulse_action_t *action = &scheduler->actions[index];
+    action->rule = *rule;
+    if (duration_ms == 0) {
+        action->timer.remaining_ms = 0;
+        action->timer.state = GAMEPULSE_TIMER_READY;
+    } else if (!gamepulse_timer_start(&action->timer, now_ms)) {
+        (void)gamepulse_scheduler_remove(scheduler, index);
+        return -1;
+    }
+    return index;
+}
+
+bool gamepulse_scheduler_set_rule(gamepulse_scheduler_t *scheduler, int index,
+                                  const gamepulse_rule_t *rule,
+                                  uint64_t now_ms)
+{
+    gamepulse_action_t *action = get_action(scheduler, index);
+    uint64_t duration_ms = 0;
+    if (!action || !gamepulse_rule_duration_ms(rule, &duration_ms)) return false;
+
+    const uint64_t timer_duration = duration_ms == 0 ? 1 : duration_ms;
+    if (!gamepulse_timer_init(&action->timer, timer_duration)) return false;
+    action->rule = *rule;
+    if (duration_ms == 0) {
+        action->timer.remaining_ms = 0;
+        action->timer.state = GAMEPULSE_TIMER_READY;
+        return true;
+    }
+    return gamepulse_timer_start(&action->timer, now_ms);
 }
 
 int gamepulse_scheduler_find_id(const gamepulse_scheduler_t *scheduler,
