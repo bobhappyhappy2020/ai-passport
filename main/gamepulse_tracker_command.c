@@ -66,6 +66,13 @@ gamepulse_tracker_command_result_t gamepulse_tracker_command_apply(
             result.tracker_id = command->tracker_id;
         }
         break;
+    case GAMEPULSE_TRACKER_CMD_ACKNOWLEDGE:
+        if (gamepulse_tracker_acknowledge_daily(store, command->tracker_id,
+                                                 wall_now_ms)) {
+            result.status = GAMEPULSE_TRACKER_CMD_OK;
+            result.tracker_id = command->tracker_id;
+        }
+        break;
     case GAMEPULSE_TRACKER_CMD_SET_ALARM:
         if (gamepulse_tracker_set_alarm(store, command->tracker_id,
                                         command->alarm_enabled)) {
