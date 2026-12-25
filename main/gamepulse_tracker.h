@@ -61,6 +61,7 @@ typedef struct {
 
 typedef struct {
     uint32_t tracker_id;
+    uint32_t order;
     char game_id[GAMEPULSE_TRACKER_GAME_ID_MAX];
     char label[GAMEPULSE_TRACKER_LABEL_MAX];
     gamepulse_tracker_type_t type;
