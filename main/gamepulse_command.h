@@ -32,6 +32,7 @@ typedef struct {
     const char *label;       /* Required for ADD; optional for UPDATE. */
     uint64_t duration_ms;    /* Required for ADD and UPDATE. */
     uint8_t priority;        /* Used by ADD; retained by UPDATE when omitted. */
+    const gamepulse_rule_t *rule; /* Optional custom rule for ADD/UPDATE. */
 } gamepulse_command_t;
 
 typedef struct {
@@ -47,6 +48,7 @@ typedef struct {
     uint8_t priority;
     gamepulse_timer_state_t state;
     uint64_t remaining_ms;
+    gamepulse_rule_t rule;
 } gamepulse_timer_snapshot_t;
 
 size_t gamepulse_command_list(const gamepulse_scheduler_t *scheduler,
