@@ -99,12 +99,17 @@ run_static_checks() {
         -o "${test_dir}/test_gamepulse_timer"
     "${test_dir}/test_gamepulse_timer"
     "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
-        tests/test_gamepulse_scheduler.c main/gamepulse_scheduler.c main/gamepulse_timer.c \
+        tests/test_gamepulse_rule.c main/gamepulse_rule.c \
+        -o "${test_dir}/test_gamepulse_rule"
+    "${test_dir}/test_gamepulse_rule"
+    "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
+        tests/test_gamepulse_scheduler.c main/gamepulse_scheduler.c \
+        main/gamepulse_timer.c main/gamepulse_rule.c \
         -o "${test_dir}/test_gamepulse_scheduler"
     "${test_dir}/test_gamepulse_scheduler"
     "${CC:-cc}" -std=c11 -Wall -Wextra -Werror -Imain \
         tests/test_gamepulse_command.c main/gamepulse_command.c \
-        main/gamepulse_scheduler.c main/gamepulse_timer.c \
+        main/gamepulse_scheduler.c main/gamepulse_timer.c main/gamepulse_rule.c \
         -o "${test_dir}/test_gamepulse_command"
     "${test_dir}/test_gamepulse_command"
     if [[ -f main/key_guard.h ]]; then
