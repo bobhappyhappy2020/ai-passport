@@ -24,6 +24,12 @@ Register these device-side tools through the selected MCP-capable assistant runt
 
 Durations are integer seconds at the tool boundary and converted to milliseconds after range validation. Timer IDs are stable identifiers, never array positions.
 
+## User-defined rules
+
+Each timer/action owns its own rule. The user can configure a fixed countdown duration or a regeneration formula (current value, target value, units restored per interval, interval length). GamePulse calculates the required countdown using the saved rule and rounds regeneration up to a whole interval. Rules may be copied as presets, but editing one action must not modify another action's rule.
+
+When the user says a resource was consumed, AI should use the saved rule and a trusted current resource value. If the current value is unknown, ask the user; do not infer it from an old or assumed value. Voice commands can then simply report events or request a timer change without asking the user to repeat the full rule each time.
+
 ## Natural-language interpretation rules
 
 - "Torn energy will be full in 45 minutes" means add/start a 2,700-second timer for the Torn energy action.
