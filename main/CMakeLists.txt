@@ -4,6 +4,7 @@ idf_component_register(
          "gamepulse_rule.c"
          "gamepulse_scheduler.c"
          "gamepulse_command.c"
+         "gamepulse_tracker.c"
          "demo_navigation.c"
          "ui_pixel.c"
          "ui_pixel_math.c"
