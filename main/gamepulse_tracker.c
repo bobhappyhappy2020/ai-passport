@@ -63,7 +63,8 @@ int gamepulse_tracker_add_bar(
     if ((type != GAMEPULSE_TRACKER_REGENERATION &&
          type != GAMEPULSE_TRACKER_DRAIN) ||
         units_per_tick == 0 || interval_ms == 0 ||
-        tick_mode > GAMEPULSE_TICK_CLOCK_MARKS ||
+        (tick_mode != GAMEPULSE_TICK_ELAPSED &&
+         tick_mode != GAMEPULSE_TICK_CLOCK_MARKS) ||
         (type == GAMEPULSE_TRACKER_REGENERATION &&
          current_value > target_value) ||
         (type == GAMEPULSE_TRACKER_DRAIN &&
