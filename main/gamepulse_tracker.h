@@ -57,6 +57,7 @@ typedef struct {
     /* Daily reset uses a fixed UTC offset; DST changes require updating it. */
     uint16_t daily_minute;
     int16_t utc_offset_minutes;
+    int64_t last_acknowledged_local_day;
 } gamepulse_tracker_t;
 
 typedef struct {
@@ -109,6 +110,9 @@ bool gamepulse_tracker_apply_delta(gamepulse_tracker_store_t *store,
                                    uint32_t tracker_id, int64_t delta,
                                    uint64_t monotonic_now_ms,
                                    uint64_t wall_now_ms);
+bool gamepulse_tracker_acknowledge_daily(gamepulse_tracker_store_t *store,
+                                          uint32_t tracker_id,
+                                          uint64_t wall_now_ms);
 bool gamepulse_tracker_start_cooldown(gamepulse_tracker_store_t *store,
                                       uint32_t tracker_id,
                                       uint64_t monotonic_now_ms);
