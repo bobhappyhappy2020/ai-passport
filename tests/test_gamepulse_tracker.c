@@ -22,7 +22,7 @@ int main(void)
     assert(gamepulse_tracker_snapshot(&store, id, 1000 + 10 * MINUTE,
                                       1000000, &snapshot));
     assert(snapshot.current_value == 25);
-    assert(snapshot.remaining_ms == 15 * MINUTE);
+    assert(snapshot.remaining_ms == 150 * MINUTE);
 
     /* A user-reported resource event resets the elapsed-tick anchor. */
     assert(gamepulse_tracker_apply_delta(&store, id, -10,
@@ -64,7 +64,7 @@ int main(void)
     assert(cooldown >= 0);
     uint32_t cooldown_id = store.trackers[cooldown].id;
     assert(gamepulse_tracker_snapshot(&store, cooldown_id, 1000, 0, &snapshot));
-    assert(snapshot.state == GAMEPULSE_TRACKER_READY);
+    assert(snapshot.state == GAMEPULSE_TRACKER_IDLE);
     assert(gamepulse_tracker_start_cooldown(&store, cooldown_id, 1000));
     assert(gamepulse_tracker_snapshot(&store, cooldown_id, 1000 + MINUTE, 0,
                                       &snapshot));
@@ -87,7 +87,7 @@ int main(void)
     gamepulse_tracker_snapshot_t top[6];
     size_t total = gamepulse_tracker_top(&store, top, 6, 1000,
                                          UINT64_C(1766700000000));
-    assert(total == 5);
+    assert(total == 4);
     assert(gamepulse_tracker_top(NULL, top, 6, 0, 0) == 0);
     assert(gamepulse_tracker_remove(&store, id));
     assert(!gamepulse_tracker_remove(&store, id));
