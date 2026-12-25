@@ -45,9 +45,10 @@ int main(void)
 
     assert(gamepulse_scheduler_resume(&scheduler, urgent, 20000));
     assert(gamepulse_scheduler_next(&scheduler, 20000) == urgent);
+    const uint32_t removed_id = scheduler.actions[urgent].id;
     assert(gamepulse_scheduler_remove(&scheduler, urgent));
     assert(!gamepulse_scheduler_remove(&scheduler, urgent));
-    assert(gamepulse_scheduler_find_id(&scheduler, scheduler.actions[urgent].id) == -1);
+    assert(gamepulse_scheduler_find_id(&scheduler, removed_id) == -1);
     assert(gamepulse_scheduler_next(&scheduler, 20000) == slow);
 
     /* The table now accepts far more than the original 16 simultaneous timers. */
