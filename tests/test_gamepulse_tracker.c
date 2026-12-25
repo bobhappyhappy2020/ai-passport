@@ -1,0 +1,95 @@
+#include <assert.h>
+#include <stdint.h>
+
+#include "gamepulse_tracker.h"
+
+#define MINUTE UINT64_C(60000)
+
+int main(void)
+{
+    gamepulse_tracker_store_t store;
+    gamepulse_tracker_store_init(&store);
+
+    int energy = gamepulse_tracker_add_bar(&store, "torn", "Energy",
+        GAMEPULSE_TRACKER_REGENERATION, 20, 100, 5, 10 * MINUTE,
+        GAMEPULSE_TICK_ELAPSED, true, 1, 1000, 1000000);
+    assert(energy >= 0);
+    uint32_t id = store.trackers[energy].id;
+    gamepulse_tracker_snapshot_t snapshot;
+    assert(gamepulse_tracker_snapshot(&store, id, 1000 + 9 * MINUTE,
+                                      1000000, &snapshot));
+    assert(snapshot.current_value == 20 && snapshot.remaining_ms == MINUTE);
+    assert(gamepulse_tracker_snapshot(&store, id, 1000 + 10 * MINUTE,
+                                      1000000, &snapshot));
+    assert(snapshot.current_value == 25);
+    assert(snapshot.remaining_ms == 15 * MINUTE);
+
+    /* A user-reported resource event resets the elapsed-tick anchor. */
+    assert(gamepulse_tracker_apply_delta(&store, id, -10,
+                                         1000 + 11 * MINUTE, 1000000));
+    assert(gamepulse_tracker_snapshot(&store, id, 1000 + 11 * MINUTE,
+                                      1000000, &snapshot));
+    assert(snapshot.current_value == 15);
+    assert(!gamepulse_tracker_apply_delta(&store, id, -1000,
+                                          1000 + 12 * MINUTE, 1000000));
+
+    int clock_bar = gamepulse_tracker_add_bar(&store, "zed-city", "Stamina",
+        GAMEPULSE_TRACKER_REGENERATION, 0, 10, 2, 10 * MINUTE,
+        GAMEPULSE_TICK_CLOCK_MARKS, true, 1, 0, 5 * MINUTE);
+    assert(clock_bar >= 0);
+    uint32_t clock_id = store.trackers[clock_bar].id;
+    assert(gamepulse_tracker_snapshot(&store, clock_id, 0, 9 * MINUTE,
+                                      &snapshot));
+    assert(snapshot.current_value == 0 && snapshot.remaining_ms == MINUTE);
+    assert(gamepulse_tracker_snapshot(&store, clock_id, 0, 10 * MINUTE,
+                                      &snapshot));
+    assert(snapshot.current_value == 2 && snapshot.remaining_ms == 20 * MINUTE);
+
+    int drain = gamepulse_tracker_add_bar(&store, "torn", "BAC",
+        GAMEPULSE_TRACKER_DRAIN, 100, 0, 10, 5 * MINUTE,
+        GAMEPULSE_TICK_ELAPSED, true, 1, 0, 0);
+    assert(drain >= 0);
+    uint32_t drain_id = store.trackers[drain].id;
+    assert(gamepulse_tracker_snapshot(&store, drain_id, 10 * MINUTE, 0,
+                                      &snapshot));
+    assert(snapshot.current_value == 80 && snapshot.remaining_ms == 40 * MINUTE);
+    assert(gamepulse_tracker_set_value(&store, drain_id, 0, 10 * MINUTE, 0));
+    assert(gamepulse_tracker_snapshot(&store, drain_id, 10 * MINUTE, 0,
+                                      &snapshot));
+    assert(snapshot.state == GAMEPULSE_TRACKER_READY);
+
+    int cooldown = gamepulse_tracker_add_countdown(&store, "torn", "Soup",
+        GAMEPULSE_TRACKER_FIXED_COOLDOWN, 24 * 60 * MINUTE, false,
+        true, 1, 100);
+    assert(cooldown >= 0);
+    uint32_t cooldown_id = store.trackers[cooldown].id;
+    assert(gamepulse_tracker_snapshot(&store, cooldown_id, 1000, 0, &snapshot));
+    assert(snapshot.state == GAMEPULSE_TRACKER_READY);
+    assert(gamepulse_tracker_start_cooldown(&store, cooldown_id, 1000));
+    assert(gamepulse_tracker_snapshot(&store, cooldown_id, 1000 + MINUTE, 0,
+                                      &snapshot));
+    assert(snapshot.remaining_ms == 1439 * MINUTE);
+
+    int daily = gamepulse_tracker_add_daily_reset(&store, "masked-city",
+        "Daily Raid", 60, 480, true, 3, UINT64_C(1766700000000));
+    assert(daily >= 0);
+    uint32_t daily_id = store.trackers[daily].id;
+    assert(gamepulse_tracker_snapshot(&store, daily_id, 0,
+        UINT64_C(1766700000000), &snapshot));
+    assert(snapshot.remaining_ms > 0 && snapshot.remaining_ms <= 24 * 60 * MINUTE);
+    assert(!gamepulse_tracker_add_daily_reset(&store, "x", "bad", 1440,
+                                              0, true, 0, 1000));
+
+    assert(gamepulse_tracker_set_alarm(&store, id, false));
+    assert(gamepulse_tracker_snapshot(&store, id, 1000, 1000000, &snapshot));
+    assert(!snapshot.alarm_enabled);
+
+    gamepulse_tracker_snapshot_t top[6];
+    size_t total = gamepulse_tracker_top(&store, top, 6, 1000,
+                                         UINT64_C(1766700000000));
+    assert(total == 5);
+    assert(gamepulse_tracker_top(NULL, top, 6, 0, 0) == 0);
+    assert(gamepulse_tracker_remove(&store, id));
+    assert(!gamepulse_tracker_remove(&store, id));
+    return 0;
+}
