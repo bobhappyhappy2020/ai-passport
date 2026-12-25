@@ -30,6 +30,7 @@ size_t gamepulse_command_list(const gamepulse_scheduler_t *scheduler,
             snapshot->state = action->timer.state;
             snapshot->remaining_ms =
                 gamepulse_timer_remaining_ms(&action->timer, now_ms);
+            snapshot->rule = action->rule;
         }
         ++total;
     }
@@ -68,17 +69,25 @@ gamepulse_command_result_t gamepulse_command_apply(
         if (!command->game_id || !command->label || command->duration_ms == 0) {
             return result;
         }
-        const int slot = gamepulse_scheduler_add(
-            scheduler, command->game_id, command->label,
-            command->duration_ms, command->priority);
+        gamepulse_rule_t default_rule = {
+            .type = GAMEPULSE_RULE_FIXED_COUNTDOWN,
+            .duration_ms = command->duration_ms,
+        };
+        const gamepulse_rule_t *rule = command->rule ? command->rule : &default_rule;
+        const int slot = command->rule
+            ? gamepulse_scheduler_add_rule(scheduler, command->game_id,
+                  command->label, rule, command->priority, now_ms)
+            : gamepulse_scheduler_add(scheduler, command->game_id,
+                  command->label, command->duration_ms, command->priority);
+        if (!command->rule && slot >= 0 &&
+            !gamepulse_scheduler_start(scheduler, slot, now_ms)) {
+            (void)gamepulse_scheduler_remove(scheduler, slot);
+            return result;
+        }
         if (slot < 0) {
             result.status = count_timers(scheduler) >= GAMEPULSE_MAX_ACTIONS
                           ? GAMEPULSE_COMMAND_FULL : GAMEPULSE_COMMAND_INVALID;
             result.timer_count = count_timers(scheduler);
-            return result;
-        }
-        if (!gamepulse_scheduler_start(scheduler, slot, now_ms)) {
-            (void)gamepulse_scheduler_remove(scheduler, slot);
             return result;
         }
         result.status = GAMEPULSE_COMMAND_OK;
@@ -97,17 +106,23 @@ gamepulse_command_result_t gamepulse_command_apply(
     bool ok = false;
     switch (command->operation) {
     case GAMEPULSE_COMMAND_UPDATE:
-        if (command->duration_ms == 0 ||
-            !copy_optional(action->game_id, sizeof(action->game_id),
+        if (!copy_optional(action->game_id, sizeof(action->game_id),
                            command->game_id) ||
             !copy_optional(action->label, sizeof(action->label),
                            command->label)) {
             return result;
         }
-        if (!gamepulse_timer_init(&action->timer, command->duration_ms)) {
-            return result;
+        if (command->rule) {
+            ok = gamepulse_scheduler_set_rule(scheduler, slot,
+                                              command->rule, now_ms);
+        } else if (command->duration_ms != 0) {
+            gamepulse_rule_t fixed_rule = {
+                .type = GAMEPULSE_RULE_FIXED_COUNTDOWN,
+                .duration_ms = command->duration_ms,
+            };
+            ok = gamepulse_scheduler_set_rule(scheduler, slot,
+                                              &fixed_rule, now_ms);
         }
-        ok = gamepulse_timer_start(&action->timer, now_ms);
         break;
     case GAMEPULSE_COMMAND_PAUSE:
         ok = gamepulse_scheduler_pause(scheduler, slot, now_ms);
