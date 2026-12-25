@@ -18,6 +18,7 @@ The initial timer command API is a transport-independent foundation. The full tr
 | `gamepulse.update_tracker` | `tracker_id`, changed fields | Update only supplied fields; validate atomically. |
 | `gamepulse.resource_event` | `tracker_id`, `delta` or confirmed `current_value` | Apply a reported gain/spend using the saved rule; reject unknown/ambiguous state. |
 | `gamepulse.start_cooldown` | `tracker_id` | Start/restart its configured fixed cooldown. |
+| `gamepulse.acknowledge_daily_reset` | `tracker_id` | Acknowledge today's due event and schedule the next daily occurrence. |
 | `gamepulse.set_alarm` | `tracker_id`, `enabled` | Change only that tracker's alarm preference. |
 | `gamepulse.pause_tracker` | `tracker_id` | Pause a supported running countdown. |
 | `gamepulse.resume_tracker` | `tracker_id` | Resume a paused countdown. |
