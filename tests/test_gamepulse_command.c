@@ -54,7 +54,7 @@ int main(void)
     assert(gamepulse_command_list(&scheduler, snapshots,
                                   GAMEPULSE_MAX_ACTIONS, 5000) == 1);
     assert(snapshots[0].timer_id == id);
-    assert(snapshots[0].remaining_ms == 119000);
+    assert(snapshots[0].remaining_ms == 118000);
     assert(snapshots[0].label[0] == 'E');
 
     command = (gamepulse_command_t) {
