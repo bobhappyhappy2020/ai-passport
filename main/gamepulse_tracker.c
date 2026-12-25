@@ -123,6 +123,17 @@ int gamepulse_tracker_add_daily_reset(
     gamepulse_tracker_t *tracker = &store->trackers[index];
     tracker->daily_minute = daily_minute;
     tracker->utc_offset_minutes = utc_offset_minutes;
+    const int64_t local_now = (int64_t)wall_now_ms +
+        (int64_t)utc_offset_minutes * (int64_t)MINUTE_MS;
+    if (local_now < 0) {
+        memset(tracker, 0, sizeof(*tracker));
+        return -1;
+    }
+    const int64_t local_day = local_now / (int64_t)DAY_MS;
+    const uint16_t local_minute =
+        (uint16_t)(((uint64_t)local_now % DAY_MS) / MINUTE_MS);
+    tracker->last_acknowledged_local_day =
+        local_minute >= daily_minute ? local_day : local_day - 1;
     tracker->state = GAMEPULSE_TRACKER_ACTIVE;
     return index;
 }
@@ -266,18 +277,34 @@ static bool evaluate(const gamepulse_tracker_t *tracker,
             wall_now_ms > (uint64_t)(INT64_MAX - offset_ms)) return false;
         const int64_t local_now = (int64_t)wall_now_ms + offset_ms;
         if (local_now < 0) return false;
-        const uint64_t local = (uint64_t)local_now;
-        const uint64_t today = (local / DAY_MS) * DAY_MS;
-        uint64_t next_local = today +
-            (uint64_t)tracker->daily_minute * MINUTE_MS;
-        if (next_local <= local) {
-            if (next_local > (uint64_t)INT64_MAX - DAY_MS) return false;
-            next_local += DAY_MS;
+        const int64_t local_day = local_now / (int64_t)DAY_MS;
+        const uint16_t local_minute =
+            (uint16_t)(((uint64_t)local_now % DAY_MS) / MINUTE_MS);
+        const bool due_today = local_minute >= tracker->daily_minute;
+        if (due_today &&
+            tracker->last_acknowledged_local_day < local_day) {
+            const uint64_t due_local =
+                (uint64_t)local_day * DAY_MS +
+                (uint64_t)tracker->daily_minute * MINUTE_MS;
+            const int64_t due_utc = (int64_t)due_local - offset_ms;
+            if (due_utc < 0) return false;
+            snapshot->due_wall_ms = (uint64_t)due_utc;
+            snapshot->remaining_ms = 0;
+            snapshot->state = GAMEPULSE_TRACKER_READY;
+            return true;
         }
-        if (next_local > (uint64_t)INT64_MAX) return false;
-        const int64_t next_utc = (int64_t)next_local - offset_ms;
-        if (next_utc < 0) return false;
-        snapshot->due_wall_ms = (uint64_t)next_utc;
+
+        int64_t target_day = local_day;
+        if (due_today) ++target_day;
+        if (target_day < 0 ||
+            (uint64_t)target_day > (uint64_t)INT64_MAX / DAY_MS)
+            return false;
+        const uint64_t due_local = (uint64_t)target_day * DAY_MS +
+            (uint64_t)tracker->daily_minute * MINUTE_MS;
+        if (due_local > (uint64_t)INT64_MAX) return false;
+        const int64_t due_utc = (int64_t)due_local - offset_ms;
+        if (due_utc < 0) return false;
+        snapshot->due_wall_ms = (uint64_t)due_utc;
         snapshot->remaining_ms = snapshot->due_wall_ms - wall_now_ms;
         snapshot->state = GAMEPULSE_TRACKER_ACTIVE;
         return true;
@@ -347,6 +374,30 @@ bool gamepulse_tracker_apply_delta(gamepulse_tracker_store_t *store,
          updated < tracker->target_value)) return false;
     return gamepulse_tracker_set_value(store, tracker_id, updated,
                                        monotonic_now_ms, wall_now_ms);
+}
+
+bool gamepulse_tracker_acknowledge_daily(gamepulse_tracker_store_t *store,
+                                          uint32_t tracker_id,
+                                          uint64_t wall_now_ms)
+{
+    const int index = gamepulse_tracker_find_id(store, tracker_id);
+    if (index < 0 || wall_now_ms == 0 ||
+        wall_now_ms > (uint64_t)INT64_MAX) return false;
+    gamepulse_tracker_t *tracker = &store->trackers[index];
+    if (tracker->type != GAMEPULSE_TRACKER_DAILY_RESET) return false;
+    const int64_t offset_ms =
+        (int64_t)tracker->utc_offset_minutes * (int64_t)MINUTE_MS;
+    if (offset_ms > 0 &&
+        wall_now_ms > (uint64_t)(INT64_MAX - offset_ms)) return false;
+    const int64_t local_now = (int64_t)wall_now_ms + offset_ms;
+    if (local_now < 0) return false;
+    const int64_t local_day = local_now / (int64_t)DAY_MS;
+    const uint16_t local_minute =
+        (uint16_t)(((uint64_t)local_now % DAY_MS) / MINUTE_MS);
+    if (local_minute < tracker->daily_minute ||
+        tracker->last_acknowledged_local_day >= local_day) return false;
+    tracker->last_acknowledged_local_day = local_day;
+    return true;
 }
 
 bool gamepulse_tracker_start_cooldown(gamepulse_tracker_store_t *store,
