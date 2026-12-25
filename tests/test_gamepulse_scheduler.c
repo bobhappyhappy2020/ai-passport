@@ -1,29 +1,32 @@
 #include <assert.h>
 #include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
 
 #include "gamepulse_scheduler.h"
 
 int main(void)
 {
     gamepulse_scheduler_t scheduler;
-    size_t game_count = 0;
-    const gamepulse_game_profile_t *games = gamepulse_games(&game_count);
-    assert(games != NULL && game_count == 5);
-    assert(games[0].id[0] == 't' && games[4].id[0] == 'c');
-
     gamepulse_scheduler_init(&scheduler);
     assert(gamepulse_scheduler_next(&scheduler, 0) == -1);
-    assert(gamepulse_scheduler_add(NULL, 0, "Energy", 1000, 0) == -1);
-    assert(gamepulse_scheduler_add(&scheduler, 5, "Energy", 1000, 0) == -1);
-    assert(gamepulse_scheduler_add(&scheduler, 0, "", 1000, 0) == -1);
-    assert(gamepulse_scheduler_add(&scheduler, 0, "Energy", 0, 0) == -1);
+    assert(gamepulse_scheduler_add(NULL, "torn", "Energy", 1000, 0) == -1);
+    assert(gamepulse_scheduler_add(&scheduler, NULL, "Energy", 1000, 0) == -1);
+    assert(gamepulse_scheduler_add(&scheduler, "", "Energy", 1000, 0) == -1);
+    assert(gamepulse_scheduler_add(&scheduler, "torn", "", 1000, 0) == -1);
+    assert(gamepulse_scheduler_add(&scheduler, "torn", "Energy", 0, 0) == -1);
+    assert(gamepulse_scheduler_add(&scheduler,
+           "this-game-id-is-far-too-long", "Energy", 1000, 0) == -1);
 
-    const int slow = gamepulse_scheduler_add(&scheduler, 0, "Energy", 60000, 1);
-    const int fast = gamepulse_scheduler_add(&scheduler, 3, "Scavenge", 15000, 1);
-    const int urgent = gamepulse_scheduler_add(&scheduler, 1, "Crime", 15000, 3);
+    const int slow = gamepulse_scheduler_add(&scheduler, "torn", "Energy", 60000, 1);
+    const int fast = gamepulse_scheduler_add(&scheduler, "zed-city", "Scavenge", 15000, 1);
+    const int urgent = gamepulse_scheduler_add(&scheduler, "new-game-42", "Daily quest", 15000, 3);
     assert(slow == 0 && fast == 1 && urgent == 2);
-    assert(gamepulse_scheduler_add(&scheduler, 2,
-           "This label is definitely too long", 1000, 0) == -1);
+    assert(scheduler.actions[slow].id != 0);
+    assert(gamepulse_scheduler_find_id(&scheduler, scheduler.actions[urgent].id) == urgent);
+    assert(gamepulse_scheduler_find_id(&scheduler, 0) == -1);
+    assert(gamepulse_scheduler_add(&scheduler, "torn",
+           "This action label is too long for the compact record", 1000, 0) == -1);
     assert(gamepulse_scheduler_next(&scheduler, 0) == -1);
 
     assert(gamepulse_scheduler_start(&scheduler, slow, 1000));
@@ -44,9 +47,20 @@ int main(void)
     assert(gamepulse_scheduler_next(&scheduler, 20000) == urgent);
     assert(gamepulse_scheduler_remove(&scheduler, urgent));
     assert(!gamepulse_scheduler_remove(&scheduler, urgent));
+    assert(gamepulse_scheduler_find_id(&scheduler, scheduler.actions[urgent].id) == -1);
     assert(gamepulse_scheduler_next(&scheduler, 20000) == slow);
 
-    assert(gamepulse_scheduler_reset(&scheduler, slow));
+    /* The table now accepts far more than the original 16 simultaneous timers. */
+    gamepulse_scheduler_init(&scheduler);
+    for (int i = 0; i < GAMEPULSE_MAX_ACTIONS; ++i) {
+        char label[GAMEPULSE_ACTION_LABEL_MAX];
+        (void)snprintf(label, sizeof(label), "Timer %02d", i);
+        assert(gamepulse_scheduler_add(&scheduler, "custom-game", label, 60000, 0) == i);
+    }
+    assert(gamepulse_scheduler_add(&scheduler, "custom-game", "Overflow", 1000, 0) == -1);
+    assert(scheduler.actions[GAMEPULSE_MAX_ACTIONS - 1].used);
+
+    assert(gamepulse_scheduler_reset(&scheduler, 0));
     assert(gamepulse_scheduler_next(&scheduler, 20000) == -1);
     assert(!gamepulse_scheduler_start(&scheduler, -1, 0));
     gamepulse_scheduler_update(NULL, 0);
