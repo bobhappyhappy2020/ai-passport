@@ -18,7 +18,7 @@ int main(void)
     gamepulse_tracker_snapshot_t snapshot;
     assert(gamepulse_tracker_snapshot(&store, id, 1000 + 9 * MINUTE,
                                       1000000, &snapshot));
-    assert(snapshot.current_value == 20 && snapshot.remaining_ms == MINUTE);
+    assert(snapshot.current_value == 20 && snapshot.remaining_ms == 151 * MINUTE);
     assert(gamepulse_tracker_snapshot(&store, id, 1000 + 10 * MINUTE,
                                       1000000, &snapshot));
     assert(snapshot.current_value == 25);
@@ -40,7 +40,7 @@ int main(void)
     uint32_t clock_id = store.trackers[clock_bar].id;
     assert(gamepulse_tracker_snapshot(&store, clock_id, 0, 9 * MINUTE,
                                       &snapshot));
-    assert(snapshot.current_value == 0 && snapshot.remaining_ms == MINUTE);
+    assert(snapshot.current_value == 0 && snapshot.remaining_ms == 41 * MINUTE);
     assert(gamepulse_tracker_snapshot(&store, clock_id, 0, 10 * MINUTE,
                                       &snapshot));
     assert(snapshot.current_value == 2 && snapshot.remaining_ms == 40 * MINUTE);
